@@ -41,17 +41,32 @@
 
   /* ============ LAYOUT ============ */
   main{max-width:1180px;margin:0 auto;padding:28px 22px 70px;display:grid;grid-template-columns:230px 1fr;gap:26px;align-items:start;}
-  @media(max-width:820px){ main{grid-template-columns:1fr;} }
+  @media(max-width:820px){ main{grid-template-columns:minmax(0,1fr);} }
 
   /* ============ TABS (índice tipo carpeta) ============ */
-  .tabs{display:flex;flex-direction:column;gap:6px;position:sticky;top:90px;}
-  @media(max-width:820px){ .tabs{position:static;flex-direction:row;overflow-x:auto;padding-bottom:6px;gap:8px;} }
+  .tabs{display:flex;flex-direction:column;gap:6px;position:sticky;top:var(--tabs-top,90px);}
+  .menu-toggle{display:none;}
+  .menu-backdrop{display:none;}
   .tab-btn{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border-radius:0 12px 12px 0;background:var(--card);border:1px solid var(--border);border-left:5px solid var(--tab-color, var(--accent));font-weight:600;font-size:.87rem;text-align:left;line-height:1.3;transition:transform .15s,box-shadow .15s;box-shadow:var(--shadow-soft);}
   .tab-btn:hover{transform:translateX(2px);}
   .tab-btn.active{background:var(--tab-color, var(--accent));color:#fff;box-shadow:var(--shadow-lift);}
-  @media(max-width:820px){ .tab-btn{border-radius:12px;border-left:1px solid var(--border);border-bottom:4px solid var(--tab-color, var(--accent));flex-shrink:0;white-space:nowrap;align-items:center;} }
   .tab-num{width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.08);display:grid;place-items:center;font-size:.72rem;font-weight:700;flex-shrink:0;}
   .tab-btn.active .tab-num{background:rgba(255,255,255,.28);}
+
+
+  /* ============ MÓVIL: menú hamburguesa ============ */
+  @media(max-width:820px){
+    main{padding-top:14px;}
+    .menu-toggle{display:flex;align-items:center;gap:10px;width:100%;padding:12px 16px;border-radius:12px;background:var(--card);border:1px solid var(--border);border-left:5px solid var(--tab-color,var(--accent));box-shadow:var(--shadow-soft);font-weight:600;font-size:.95rem;text-align:left;position:sticky;top:86px;z-index:40;}
+    .menu-toggle .burger{font-size:1.3rem;line-height:1;}
+    .menu-toggle .actual{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+    .menu-toggle .chev{color:var(--ink-soft);font-size:.8rem;}
+    .tabs{position:fixed;left:0;right:0;bottom:0;top:auto;max-height:78vh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--paper);padding:16px 16px 24px;border-radius:20px 20px 0 0;box-shadow:0 -12px 40px rgba(0,0,0,.25);z-index:100;transform:translateY(105%);visibility:hidden;transition:transform .25s ease,visibility 0s .25s;}
+    body.menu-open .tabs{transform:translateY(0);visibility:visible;transition:transform .25s ease;}
+    .menu-backdrop{display:block;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:90;opacity:0;pointer-events:none;transition:opacity .25s;}
+    body.menu-open .menu-backdrop{opacity:1;pointer-events:auto;}
+    body.menu-open{overflow:hidden;}
+  }
 
   /* ============ PÁGINA (contenido) ============ */
   .pagina{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow-soft);border:1px solid var(--border);padding:34px 38px;position:relative;overflow:hidden;}
@@ -86,7 +101,11 @@
 </header>
 
 <main>
-  <nav class="tabs" id="tabs"></nav>
+  <button class="menu-toggle" id="menuToggle" aria-expanded="false" aria-controls="tabs">
+    <span class="burger">☰</span><span class="actual" id="menuActual"></span><span class="chev">▼</span>
+  </button>
+  <div class="menu-backdrop" id="menuBackdrop"></div>
+  <nav class="tabs" id="tabs" aria-label="Sesiones"></nav>
   <div id="contenidoPrincipal"></div>
 </main>
 
@@ -158,8 +177,10 @@ function renderTabs(){
   el.querySelectorAll('.tab-btn').forEach(btn=>{
     btn.addEventListener('click', ()=>{
       sesionActivaId = parseInt(btn.dataset.i, 10);
-      renderTabs(); renderContenido();
+      cerrarMenu();
+      renderTabs(); renderContenido(); actualizarToggle();
       window.scrollTo({top:0, behavior:'smooth'});
+      ajustarMenu();
     });
   });
 }
@@ -173,8 +194,37 @@ function renderContenido(){
   </div>`;
 }
 
+/* Menú PC: si es más alto que la ventana, acompaña al scroll de la página
+   hasta mostrar su final y entonces se queda fijo (sin scroll propio). */
+function ajustarMenu(){
+  const nav=document.getElementById('tabs');
+  if(window.matchMedia('(max-width:820px)').matches){ nav.style.removeProperty('--tabs-top'); return; }
+  const margen=20, topNormal=90;
+  const top=Math.min(topNormal, window.innerHeight - nav.offsetHeight - margen);
+  nav.style.setProperty('--tabs-top', top+'px');
+}
+window.addEventListener('resize', ajustarMenu);
+
+/* Menú móvil (hamburguesa) */
+function abrirMenu(){ document.body.classList.add('menu-open'); document.getElementById('menuToggle').setAttribute('aria-expanded','true'); }
+function cerrarMenu(){ document.body.classList.remove('menu-open'); document.getElementById('menuToggle').setAttribute('aria-expanded','false'); }
+function actualizarToggle(){
+  const s=SESIONES[sesionActivaId];
+  document.getElementById('menuActual').textContent=(sesionActivaId+1)+' · '+s.titulo;
+  document.getElementById('menuToggle').style.setProperty('--tab-color',COLORES_TAB[sesionActivaId%COLORES_TAB.length]);
+}
+document.getElementById('menuToggle').addEventListener('click',()=>{
+  document.body.classList.contains('menu-open')?cerrarMenu():abrirMenu();
+});
+document.getElementById('menuBackdrop').addEventListener('click',cerrarMenu);
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') cerrarMenu(); });
+
 renderTabs();
 renderContenido();
+actualizarToggle();
+ajustarMenu();
+if(document.fonts&&document.fonts.ready) document.fonts.ready.then(ajustarMenu);
+window.addEventListener('load',ajustarMenu);
 </script>
 </body>
 </html>
